@@ -2,13 +2,44 @@ import { readFile } from "node:fs/promises";
 import type { ParsedConfig } from "./types.js";
 
 export async function parseConfigFile(filePath: string): Promise<ParsedConfig> {
-  const raw = await readFile(filePath, "utf8");
+  const source = stripJsonComments(await readFile(filePath, "utf8"));
   try {
-    return { filePath, value: JSON.parse(stripJsonComments(raw)), errors: [] };
+    return { filePath, value: JSON.parse(source), errors: [] };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { filePath, value: undefined, errors: [message] };
+    const offset = errorOffset(source, message);
+    const errors = [message];
+    if (offset === undefined) return { filePath, value: undefined, errors };
+
+    const lines = source.slice(0, offset).split(/\r\n?|\n/);
+    const errorLocation = { line: lines.length, column: (lines.at(-1) ?? "").length + 1 };
+    return { filePath, value: undefined, errors, errorLocation };
   }
+}
+
+function errorOffset(source: string, message: string): number | undefined {
+  const position = / at position (\d+)(?: \(line \d+ column \d+\))?$/.exec(message);
+  if (position) return Number(position[1]);
+  if (message === "Unexpected end of JSON input") return source.length;
+  if (!message.startsWith("Unexpected token")) return undefined;
+
+  // Some Node versions report a token and a snippet without a position.
+  // Find the first prefix that hits that token, even when it appears more than once.
+  let low = 0;
+  let high = source.length - 1;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    try {
+      JSON.parse(source.slice(0, mid + 1));
+    } catch (error) {
+      if (error instanceof SyntaxError && error.message.startsWith("Unexpected token")) {
+        high = mid;
+        continue;
+      }
+    }
+    low = mid + 1;
+  }
+  return low;
 }
 
 export function stripJsonComments(input: string): string {
@@ -41,21 +72,22 @@ export function stripJsonComments(input: string): string {
       continue;
     }
 
+    // Mask comments rather than removing them so parser offsets match the source.
     if (char === "/" && next === "/") {
-      while (index < input.length && input[index] !== "\n") {
+      const start = index;
+      while (index < input.length && input[index] !== "\n" && input[index] !== "\r") {
         index += 1;
       }
-      output += "\n";
+      output += " ".repeat(index - start);
+      index -= 1;
       continue;
     }
 
     if (char === "/" && next === "*") {
-      index += 2;
-      while (index < input.length && !(input[index] === "*" && input[index + 1] === "/")) {
-        output += input[index] === "\n" ? "\n" : " ";
-        index += 1;
-      }
-      index += 1;
+      const end = input.indexOf("*/", index + 2);
+      const stop = end === -1 ? input.length : end + 2;
+      output += input.slice(index, stop).replace(/[^\r\n]/g, " ");
+      index = stop - 1;
       continue;
     }
 
@@ -100,6 +132,7 @@ function removeTrailingCommas(input: string): string {
         cursor += 1;
       }
       if (input[cursor] === "}" || input[cursor] === "]") {
+        output += " ";
         continue;
       }
     }

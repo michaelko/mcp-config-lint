@@ -59,6 +59,10 @@ mcp-lint: 6 findings across 1 file.
   Fix: Vendor the server, pin a package version, or install through a reviewed package manager step outside the MCP config.
 ```
 
+For `MCP000` syntax errors, the CLI shows `file:line:column` when a position is available.
+JSON findings include `line` and `column`, and SARIF uses `startLine` and `startColumn`.
+Both coordinates start at 1 and refer to the original file, including comments.
+
 ## Rules
 
 | Rule | Severity | What it checks |

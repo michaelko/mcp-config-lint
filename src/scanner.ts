@@ -18,6 +18,7 @@ export async function scan(paths: string[], cwd = process.cwd()): Promise<ScanRe
         severity: "critical",
         message: parsed.errors.join("; "),
         filePath: file,
+        ...parsed.errorLocation,
         pointer: "",
         recommendation: "Fix the config syntax before reviewing MCP server behavior."
       });
