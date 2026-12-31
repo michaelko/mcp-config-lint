@@ -30,7 +30,9 @@ export function renderText(result: ScanResult, cwd = process.cwd(), quiet = fals
   }
 
   for (const finding of findings.sort(compareFindings)) {
-    const location = [relative(cwd, finding.filePath) || finding.filePath, finding.serverName ? `server=${finding.serverName}` : undefined, finding.pointer || undefined].filter(Boolean).join(" ");
+    const file = relative(cwd, finding.filePath) || finding.filePath;
+    const position = [file, finding.line, finding.column].filter((part) => part !== undefined).join(":");
+    const location = [position, finding.serverName ? `server=${finding.serverName}` : undefined, finding.pointer || undefined].filter(Boolean).join(" ");
     lines.push(`[${finding.severity.toUpperCase()}] ${finding.ruleId} ${finding.title}`);
     lines.push(`  ${location}`);
     lines.push(`  ${finding.message}`);
@@ -103,7 +105,8 @@ export function renderSarif(result: ScanResult, cwd = process.cwd()): string {
                     uri: (relative(cwd, finding.filePath) || finding.filePath).replaceAll("\\", "/")
                   },
                   region: {
-                    startLine: startLineForFinding(finding, locationCache)
+                    startLine: finding.line ?? startLineForFinding(finding, locationCache),
+                    startColumn: finding.column
                   }
                 },
                 logicalLocations: finding.serverName

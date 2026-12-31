@@ -8,6 +8,8 @@ export interface Finding {
   filePath: string;
   serverName?: string;
   pointer: string;
+  line?: number;
+  column?: number;
   context?: string;
   recommendation: string;
 }
@@ -22,6 +24,7 @@ export interface ParsedConfig {
   filePath: string;
   value: unknown;
   errors: string[];
+  errorLocation?: { line: number; column: number };
 }
 
 export interface ScanResult {
